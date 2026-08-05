@@ -1,4 +1,4 @@
-import { createClient } from "@/lib/supabase/server";
+import { createServiceClient } from "@/lib/supabase/service";
 import type { AdminExamAttemptSummary } from "@/lib/admin/types";
 import type { Exam } from "@/lib/types";
 
@@ -19,7 +19,7 @@ export async function getExamSummariesByModuleForStudent(
     return result;
   }
 
-  const db = await createClient();
+  const db = createServiceClient();
 
   const { data: exams, error: examsError } = await db
     .from("exams")

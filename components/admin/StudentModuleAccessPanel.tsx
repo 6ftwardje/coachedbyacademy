@@ -25,14 +25,18 @@ export function StudentModuleAccessPanel({
           <p className="cb-caption mt-2 max-w-prose">
             No selection follows the student&apos;s access level
             {accessLevel >= 2
-              ? " (all modules). "
+              ? " (all modules, without exam gates). "
               : " (standard mentorship progression). "}
-            Select one or more modules to override that and show only those
-            modules.
+            Select one or more modules to grant those modules directly, without
+            requiring earlier exams, and hide the other modules.
           </p>
         </div>
         <span className="cb-badge cb-badge-available">
-          {hasExplicitAccess ? `${selected.size} selected` : "Standard flow"}
+          {hasExplicitAccess
+            ? `${selected.size} direct grants`
+            : accessLevel >= 2
+              ? "All modules unlocked"
+              : "Standard flow"}
         </span>
       </div>
 

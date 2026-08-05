@@ -108,6 +108,11 @@ export function buildCourseModuleAccessMap(
       continue;
     }
 
+    if (accessScope.hasAllModulesAccess || accessScope.hasExplicitAccess) {
+      accessMap.set(courseModule.id, true);
+      continue;
+    }
+
     if (index === 0) {
       accessMap.set(courseModule.id, true);
       continue;

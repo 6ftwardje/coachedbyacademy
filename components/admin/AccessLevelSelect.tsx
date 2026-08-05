@@ -81,7 +81,7 @@ export function AccessLevelSelect({
             {lvl === ADMIN_ACCESS_LEVEL
               ? " — Admin"
               : lvl === ALL_MODULES_ACCESS_LEVEL
-                ? " — Alle modules"
+                ? " — Alle modules (geen examengate)"
                 : " — Standaard traject"}
           </option>
         ))}

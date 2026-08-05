@@ -48,7 +48,10 @@ export async function listStudentsAdmin(
     return { rows: [], hasNextPage: false };
   }
 
-  const db = await createClient();
+  // Admin directory reads are server-only and intentionally use the service
+  // client. This keeps the directory complete even when an older environment
+  // is missing the later admin SELECT policy or PostgREST has stale RLS state.
+  const db = createServiceClient();
   const { q, sortBy, order, page, pageSize } = params;
   const from = (page - 1) * pageSize;
   const to = from + pageSize;
@@ -102,7 +105,7 @@ export async function listPublishedModulesForStudentInviteAdmin(): Promise<
     return [];
   }
 
-  const db = await createClient();
+  const db = createServiceClient();
   const { data: moduleRows, error: moduleError } = await db
     .from("modules")
     .select("id, title, order_index")
@@ -347,7 +350,7 @@ export async function updateStudentAccessLevelAdmin(
     return { error: null };
   }
 
-  const db = await createClient();
+  const db = createServiceClient();
   const { data: exists, error: fetchError } = await db
     .from("students")
     .select("id")

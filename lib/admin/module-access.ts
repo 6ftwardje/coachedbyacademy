@@ -1,5 +1,5 @@
 import { requireAdmin } from "@/lib/admin/access";
-import { createClient } from "@/lib/supabase/server";
+import { createServiceClient } from "@/lib/supabase/service";
 import { isMissingSupabaseTableError } from "@/lib/supabase/errors";
 
 const STUDENT_MODULE_ACCESS_TABLE = "student_module_access";
@@ -15,7 +15,7 @@ export async function getStudentModuleAccessIdsAdmin(
     return new Set();
   }
 
-  const db = await createClient();
+  const db = createServiceClient();
   const { data, error } = await db
     .from("student_module_access")
     .select("module_id")
@@ -49,7 +49,7 @@ export async function setStudentModuleAccessAdmin({
   }
 
   const uniqueModuleIds = [...new Set(moduleIds.filter(Number.isInteger))];
-  const db = await createClient();
+  const db = createServiceClient();
 
   const { error: deleteError } = await db
     .from("student_module_access")

@@ -1,4 +1,4 @@
-import { createClient } from "@/lib/supabase/server";
+import { createServiceClient } from "@/lib/supabase/service";
 import type { Module } from "@/lib/types";
 import { getExamSummariesByModuleForStudent } from "@/lib/admin/exams";
 import { requireAdmin } from "@/lib/admin/access";
@@ -36,7 +36,7 @@ export async function buildAdminStudentProgressDetail(
     };
   }
 
-  const db = await createClient();
+  const db = createServiceClient();
 
   const { data: modRows } = await db
     .from("modules")
@@ -157,7 +157,7 @@ export async function markStudentModuleComplete(
     return { error: null };
   }
 
-  const db = await createClient();
+  const db = createServiceClient();
   const { data: lessons, error: le } = await db
     .from("lessons")
     .select("id")
@@ -199,7 +199,7 @@ export async function resetStudentModuleLessonProgress(
     return { error: null };
   }
 
-  const db = await createClient();
+  const db = createServiceClient();
   const { data: lessons, error: le } = await db
     .from("lessons")
     .select("id")
@@ -229,7 +229,7 @@ export async function resetStudentAllLessonProgress(
     return { error: null };
   }
 
-  const db = await createClient();
+  const db = createServiceClient();
   const { error } = await db.from("progress").delete().eq("student_id", studentId);
   if (error) return { error: error.message };
   return { error: null };
@@ -245,7 +245,7 @@ export async function markStudentAcademyLessonsComplete(
     return { error: null };
   }
 
-  const db = await createClient();
+  const db = createServiceClient();
   const { data: lessons, error: le } = await db
     .from("lessons")
     .select("id")

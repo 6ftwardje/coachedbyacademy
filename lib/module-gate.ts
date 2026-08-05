@@ -73,9 +73,10 @@ export async function getVisibleModulesForStudent(
 }
 
 /**
- * For each module (by order_index), check if the student has passed the *previous* module's exam.
- * Module 1 is always accessible. Module N+1 requires passed exam for module N.
- * Access configuration limits what a student can see, but does not bypass the sequence gate.
+ * For each module (by order_index), determine whether the student can open it.
+ * Level 2+ grants every visible module directly. Explicit module grants also bypass
+ * the exam sequence for the selected modules. Level 1 without explicit grants follows
+ * the regular flow: module N+1 requires a passed exam for module N.
  * Returns a map: moduleId -> boolean (true = can access).
  */
 export async function getModuleAccessMap(
@@ -88,6 +89,16 @@ export async function getModuleAccessMap(
 
   const ordered = [...modules].sort((a, b) => a.order_index - b.order_index);
   const accessScope = scope ?? (await getStudentModuleAccessScope(studentId));
+
+  if (accessScope.hasAllModulesAccess) {
+    for (const mod of ordered) {
+      map.set(
+        mod.id,
+        !accessScope.hasExplicitAccess || accessScope.moduleIds.has(mod.id)
+      );
+    }
+    return map;
+  }
 
   const supabase = await createClient();
   const { data: results } = await supabase
@@ -121,6 +132,13 @@ export async function getModuleAccessMap(
 
     if (!isVisibleByAccessScope) {
       map.set(mod.id, false);
+      continue;
+    }
+
+    // A module selected by an admin is a direct access grant, not merely a
+    // visibility filter. This mirrors the start_module_exam database function.
+    if (accessScope.hasExplicitAccess) {
+      map.set(mod.id, true);
       continue;
     }
 
