@@ -77,6 +77,18 @@ function friendlyDbError(error: string): string {
   return error;
 }
 
+function isMissingAtomicOrderingRpc(error: {
+  code?: string;
+  message?: string;
+}): boolean {
+  return (
+    error.code === "PGRST202" ||
+    error.code === "42883" ||
+    error.message?.toLowerCase().includes("could not find the function") ===
+      true
+  );
+}
+
 export async function getNextModuleOrderAdmin(): Promise<number> {
   await requireAdmin();
 
@@ -95,7 +107,9 @@ export async function getNextModuleOrderAdmin(): Promise<number> {
   return ((data?.order_index as number | undefined) ?? 0) + 1;
 }
 
-export async function getNextLessonOrderAdmin(moduleId: number): Promise<number> {
+export async function getNextLessonOrderAdmin(
+  moduleId: number,
+): Promise<number> {
   await requireAdmin();
 
   if (process.env.NODE_ENV === "test") {
@@ -117,7 +131,7 @@ export async function getNextLessonOrderAdmin(moduleId: number): Promise<number>
 export async function getUniqueSlugAdmin(
   table: ContentTable,
   slug: string,
-  currentId?: number
+  currentId?: number,
 ): Promise<string> {
   await requireAdmin();
 
@@ -144,7 +158,7 @@ export async function getUniqueSlugAdmin(
 
 async function updateModuleOrderValue(
   moduleId: number,
-  orderIndex: number
+  orderIndex: number,
 ): Promise<string | null> {
   const db = await createClient();
   const { error } = await db
@@ -194,7 +208,7 @@ async function updateLessonPlacementValue({
 
 async function rollbackModuleOrder(
   moduleIds: number[],
-  previousOrder: Map<number, number>
+  previousOrder: Map<number, number>,
 ) {
   for (const [index, moduleId] of moduleIds.entries()) {
     await updateModuleOrderValue(moduleId, -2_000_000 - index);
@@ -230,7 +244,7 @@ async function rollbackLessonOrder({
 }
 
 async function rollbackLessonPlacement(
-  previousPlacement: Map<number, LessonPlacement>
+  previousPlacement: Map<number, LessonPlacement>,
 ): Promise<void> {
   const lessonIds = Array.from(previousPlacement.keys());
 
@@ -269,7 +283,7 @@ async function fetchLessonOrderRows(moduleIds: number[]) {
 function insertBeforeId(
   ids: number[],
   lessonId: number,
-  insertBeforeLessonId?: number | null
+  insertBeforeLessonId?: number | null,
 ): number[] {
   const withoutLesson = ids.filter((id) => id !== lessonId);
   if (!insertBeforeLessonId || insertBeforeLessonId === lessonId) {
@@ -289,12 +303,12 @@ function insertBeforeId(
 function insertAtPosition(
   ids: number[],
   lessonId: number,
-  orderIndex: number
+  orderIndex: number,
 ): number[] {
   const withoutLesson = ids.filter((id) => id !== lessonId);
   const insertionIndex = Math.min(
     Math.max(orderIndex - 1, 0),
-    withoutLesson.length
+    withoutLesson.length,
   );
   const next = [...withoutLesson];
   next.splice(insertionIndex, 0, lessonId);
@@ -408,7 +422,7 @@ async function saveLessonPlacement({
 }
 
 export async function reorderModulesAdmin(
-  orderedIds: number[]
+  orderedIds: number[],
 ): Promise<{ error: string | null }> {
   await requireAdmin();
 
@@ -421,6 +435,14 @@ export async function reorderModulesAdmin(
   }
 
   const db = await createClient();
+  const { error: atomicError } = await db.rpc("admin_reorder_modules_atomic", {
+    p_ordered_ids: orderedIds,
+  });
+  if (!atomicError) return { error: null };
+  if (!isMissingAtomicOrderingRpc(atomicError)) {
+    return { error: friendlyDbError(atomicError.message) };
+  }
+
   const { data, error } = await db
     .from("modules")
     .select("id, order_index")
@@ -437,14 +459,14 @@ export async function reorderModulesAdmin(
   }
 
   const previousOrder = new Map(
-    (data ?? []).map((row) => [Number(row.id), Number(row.order_index)])
+    (data ?? []).map((row) => [Number(row.id), Number(row.order_index)]),
   );
   const touchedIds: number[] = [];
 
   for (const [index, moduleId] of orderedIds.entries()) {
     const tempError = await updateModuleOrderValue(
       moduleId,
-      -1_000_000 - index
+      -1_000_000 - index,
     );
     if (tempError) {
       await rollbackModuleOrder(touchedIds, previousOrder);
@@ -466,7 +488,7 @@ export async function reorderModulesAdmin(
 
 export async function reorderLessonsAdmin(
   moduleId: number,
-  orderedIds: number[]
+  orderedIds: number[],
 ): Promise<{ error: string | null }> {
   await requireAdmin();
 
@@ -479,6 +501,15 @@ export async function reorderLessonsAdmin(
   }
 
   const db = await createClient();
+  const { error: atomicError } = await db.rpc("admin_reorder_lessons_atomic", {
+    p_module_id: moduleId,
+    p_ordered_ids: orderedIds,
+  });
+  if (!atomicError) return { error: null };
+  if (!isMissingAtomicOrderingRpc(atomicError)) {
+    return { error: friendlyDbError(atomicError.message) };
+  }
+
   const { data, error } = await db
     .from("lessons")
     .select("id, order_index")
@@ -495,7 +526,7 @@ export async function reorderLessonsAdmin(
   }
 
   const previousOrder = new Map(
-    (data ?? []).map((row) => [Number(row.id), Number(row.order_index)])
+    (data ?? []).map((row) => [Number(row.id), Number(row.order_index)]),
   );
   const touchedIds: number[] = [];
 
@@ -506,7 +537,11 @@ export async function reorderLessonsAdmin(
       orderIndex: -1_000_000 - index,
     });
     if (tempError) {
-      await rollbackLessonOrder({ moduleId, lessonIds: touchedIds, previousOrder });
+      await rollbackLessonOrder({
+        moduleId,
+        lessonIds: touchedIds,
+        previousOrder,
+      });
       return { error: tempError };
     }
     touchedIds.push(lessonId);
@@ -519,7 +554,11 @@ export async function reorderLessonsAdmin(
       orderIndex: index + 1,
     });
     if (finalError) {
-      await rollbackLessonOrder({ moduleId, lessonIds: touchedIds, previousOrder });
+      await rollbackLessonOrder({
+        moduleId,
+        lessonIds: touchedIds,
+        previousOrder,
+      });
       return { error: finalError };
     }
   }
@@ -546,6 +585,17 @@ export async function moveLessonToModuleAdmin({
     return { error: "Invalid lesson move." };
   }
 
+  const db = await createClient();
+  const { error: atomicError } = await db.rpc("admin_move_lesson_atomic", {
+    p_lesson_id: lessonId,
+    p_target_module_id: targetModuleId,
+    p_insert_before_lesson_id: insertBeforeLessonId,
+  });
+  if (!atomicError) return { error: null };
+  if (!isMissingAtomicOrderingRpc(atomicError)) {
+    return { error: friendlyDbError(atomicError.message) };
+  }
+
   const lesson = await getLessonForVideoAdmin(lessonId);
   if (!lesson) return { error: "Lesson not found." };
 
@@ -558,10 +608,10 @@ export async function moveLessonToModuleAdmin({
   if (error) return { error: friendlyDbError(error.message) };
 
   const sourceRows = data.filter(
-    (row) => Number(row.module_id) === sourceModuleId
+    (row) => Number(row.module_id) === sourceModuleId,
   );
   const targetRows = data.filter(
-    (row) => Number(row.module_id) === targetModuleId
+    (row) => Number(row.module_id) === targetModuleId,
   );
   const sourceIds = sourceRows.map((row) => Number(row.id));
   const targetIds = targetRows.map((row) => Number(row.id));
@@ -580,13 +630,13 @@ export async function moveLessonToModuleAdmin({
         module_id: Number(row.module_id),
         order_index: Number(row.order_index),
       },
-    ])
+    ]),
   );
 
   const targetOrderedIds = insertBeforeId(
     targetIds,
     lessonId,
-    insertBeforeLessonId
+    insertBeforeLessonId,
   );
   const sourceOrderedIds = sourceIds.filter((id) => id !== lessonId);
 
@@ -595,9 +645,7 @@ export async function moveLessonToModuleAdmin({
     sourceModuleId,
     targetModuleId,
     sourceOrderedIds:
-      sourceModuleId === targetModuleId
-        ? targetOrderedIds
-        : sourceOrderedIds,
+      sourceModuleId === targetModuleId ? targetOrderedIds : sourceOrderedIds,
     targetOrderedIds,
     previousPlacement,
   });
@@ -625,6 +673,31 @@ export async function placeLessonAtOrderAdmin({
   const lesson = await getLessonForVideoAdmin(lessonId);
   if (!lesson) return { error: "Lesson not found." };
 
+  const atomicDb = await createClient();
+  const { data: atomicTargetRows, error: targetError } = await atomicDb
+    .from("lessons")
+    .select("id")
+    .eq("module_id", targetModuleId)
+    .order("order_index", { ascending: true });
+  if (targetError) return { error: friendlyDbError(targetError.message) };
+  const targetIdsWithoutLesson = (atomicTargetRows ?? [])
+    .map((row) => Number(row.id))
+    .filter((id) => id !== lessonId);
+  const insertBeforeLessonId =
+    targetIdsWithoutLesson[Math.max(0, orderIndex - 1)] ?? null;
+  const { error: atomicError } = await atomicDb.rpc(
+    "admin_move_lesson_atomic",
+    {
+      p_lesson_id: lessonId,
+      p_target_module_id: targetModuleId,
+      p_insert_before_lesson_id: insertBeforeLessonId,
+    },
+  );
+  if (!atomicError) return { error: null };
+  if (!isMissingAtomicOrderingRpc(atomicError)) {
+    return { error: friendlyDbError(atomicError.message) };
+  }
+
   const sourceModuleId = lesson.module_id;
   const moduleIds =
     sourceModuleId === targetModuleId
@@ -634,10 +707,10 @@ export async function placeLessonAtOrderAdmin({
   if (error) return { error: friendlyDbError(error.message) };
 
   const sourceRows = data.filter(
-    (row) => Number(row.module_id) === sourceModuleId
+    (row) => Number(row.module_id) === sourceModuleId,
   );
   const targetRows = data.filter(
-    (row) => Number(row.module_id) === targetModuleId
+    (row) => Number(row.module_id) === targetModuleId,
   );
   const sourceIds = sourceRows.map((row) => Number(row.id));
   const targetIds = targetRows.map((row) => Number(row.id));
@@ -653,7 +726,7 @@ export async function placeLessonAtOrderAdmin({
         module_id: Number(row.module_id),
         order_index: Number(row.order_index),
       },
-    ])
+    ]),
   );
   const targetOrderedIds = insertAtPosition(targetIds, lessonId, orderIndex);
   const sourceOrderedIds = sourceIds.filter((id) => id !== lessonId);
@@ -663,15 +736,15 @@ export async function placeLessonAtOrderAdmin({
     sourceModuleId,
     targetModuleId,
     sourceOrderedIds:
-      sourceModuleId === targetModuleId
-        ? targetOrderedIds
-        : sourceOrderedIds,
+      sourceModuleId === targetModuleId ? targetOrderedIds : sourceOrderedIds,
     targetOrderedIds,
     previousPlacement,
   });
 }
 
-export async function listLessonsForVideoAdmin(): Promise<AdminLessonVideoRow[]> {
+export async function listLessonsForVideoAdmin(): Promise<
+  AdminLessonVideoRow[]
+> {
   await requireAdmin();
 
   if (process.env.NODE_ENV === "test") {
@@ -690,7 +763,7 @@ export async function listLessonsForVideoAdmin(): Promise<AdminLessonVideoRow[]>
           slug,
           order_index
         )
-      `
+      `,
     )
     .order("module_id", { ascending: true })
     .order("order_index", { ascending: true });
@@ -702,7 +775,8 @@ export async function listLessonsForVideoAdmin(): Promise<AdminLessonVideoRow[]>
 
   return ((data ?? []) as AdminLessonVideoRow[]).sort((a, b) => {
     const moduleOrder =
-      (a.module?.order_index ?? a.module_id) - (b.module?.order_index ?? b.module_id);
+      (a.module?.order_index ?? a.module_id) -
+      (b.module?.order_index ?? b.module_id);
     if (moduleOrder !== 0) return moduleOrder;
     return a.order_index - b.order_index;
   });
@@ -729,12 +803,11 @@ export async function listModulesForVideoAdmin(): Promise<Module[]> {
   return (data ?? []) as Module[];
 }
 
-export async function listModuleVideoBlocksAdmin(): Promise<AdminModuleVideoBlock[]> {
+export async function listModuleVideoBlocksAdmin(): Promise<
+  AdminModuleVideoBlock[]
+> {
   const [modules, lessons] = await timeAsync("[perf] admin.list.query", () =>
-    Promise.all([
-      listModulesForVideoAdmin(),
-      listLessonsForVideoAdmin(),
-    ])
+    Promise.all([listModulesForVideoAdmin(), listLessonsForVideoAdmin()]),
   );
 
   return modules.map((module) => ({
@@ -744,7 +817,7 @@ export async function listModuleVideoBlocksAdmin(): Promise<AdminModuleVideoBloc
 }
 
 export async function getLessonForVideoAdmin(
-  lessonId: number
+  lessonId: number,
 ): Promise<Lesson | null> {
   await requireAdmin();
 
@@ -765,7 +838,7 @@ export async function getLessonForVideoAdmin(
 
 export async function updateLessonVideoAdmin(
   lessonId: number,
-  update: LessonUpdate
+  update: LessonUpdate,
 ): Promise<{ error: string | null }> {
   await requireAdmin();
 
@@ -792,7 +865,7 @@ export async function updateLessonVideoAdmin(
 }
 
 export async function createModuleAdmin(
-  input: ModuleContentInput
+  input: ModuleContentInput,
 ): Promise<{ module: Module | null; error: string | null }> {
   await requireAdmin();
 
@@ -813,7 +886,7 @@ export async function createModuleAdmin(
 
 export async function updateModuleAdmin(
   moduleId: number,
-  input: ModuleContentInput
+  input: ModuleContentInput,
 ): Promise<{ error: string | null }> {
   await requireAdmin();
 
@@ -840,7 +913,7 @@ export async function updateModuleAdmin(
 }
 
 export async function createLessonAdmin(
-  input: LessonContentInput & Partial<LessonUpdate>
+  input: LessonContentInput & Partial<LessonUpdate>,
 ): Promise<{ lesson: Lesson | null; error: string | null }> {
   await requireAdmin();
 
@@ -861,7 +934,7 @@ export async function createLessonAdmin(
 
 export async function updateLessonContentAdmin(
   lessonId: number,
-  input: LessonContentInput
+  input: LessonContentInput,
 ): Promise<{ error: string | null }> {
   await requireAdmin();
 
@@ -889,7 +962,7 @@ export async function updateLessonContentAdmin(
 
 export async function updateLessonDetailsAdmin(
   lessonId: number,
-  input: LessonContentDetailsInput
+  input: LessonContentDetailsInput,
 ): Promise<{ error: string | null }> {
   await requireAdmin();
 
@@ -916,7 +989,7 @@ export async function updateLessonDetailsAdmin(
 }
 
 export async function deleteLessonAdmin(
-  lessonId: number
+  lessonId: number,
 ): Promise<{ error: string | null }> {
   await requireAdmin();
 
@@ -943,7 +1016,7 @@ export async function deleteLessonAdmin(
 }
 
 export async function deleteEmptyModuleAdmin(
-  moduleId: number
+  moduleId: number,
 ): Promise<{ error: string | null }> {
   await requireAdmin();
 

@@ -1,4 +1,5 @@
-import { createClient } from "@/lib/supabase/server";
+import { requireAdmin } from "@/lib/admin/access";
+import { createServiceClient } from "@/lib/supabase/service";
 import type { Module } from "@/lib/types";
 
 export type AdminExamAnswerOption = {
@@ -42,18 +43,25 @@ const MODULE_SELECT =
   "id, title, slug, description, short_description, order_index, thumbnail_url, icon_url, is_published, created_at, updated_at";
 
 export async function listAdminExamModules(): Promise<AdminExamModuleSummary[]> {
-  const db = await createClient();
+  // This read model is only used by the protected admin area. Use the service
+  // client after verifying the current user so a missing/stale RLS policy can
+  // never turn existing answer options into a misleading empty list.
+  await requireAdmin();
+  const db = createServiceClient();
   const { data: modules, error: moduleError } = await db
     .from("modules")
     .select(MODULE_SELECT)
     .order("order_index", { ascending: true });
 
-  if (moduleError || !modules?.length) return [];
+  if (moduleError) {
+    throw new Error(`Modules voor examenbeheer ophalen mislukt: ${moduleError.message}`);
+  }
+  if (!modules?.length) return [];
 
   const moduleRows = modules as Module[];
   const moduleIds = moduleRows.map((module) => module.id);
 
-  const [{ data: exams }, { data: questions }] = await Promise.all([
+  const [examResult, questionResult] = await Promise.all([
     db
       .from("exams")
       .select("id, module_id, title, passing_score, is_published")
@@ -68,13 +76,23 @@ export async function listAdminExamModules(): Promise<AdminExamModuleSummary[]> 
       .order("order_index", { ascending: true }),
   ]);
 
+  if (examResult.error) {
+    throw new Error(`Examens ophalen mislukt: ${examResult.error.message}`);
+  }
+  if (questionResult.error) {
+    throw new Error(`Examenvragen ophalen mislukt: ${questionResult.error.message}`);
+  }
+
+  const exams = examResult.data;
+  const questions = questionResult.data;
+
   const questionRows = (questions ?? []) as Omit<
     AdminExamQuestion,
     "options" | "usedInAttemptCount" | "isValidActive"
   >[];
   const questionIds = questionRows.map((question) => question.id);
 
-  const [{ data: options }, { data: usageRows }] =
+  const [optionResult, usageResult] =
     questionIds.length > 0
       ? await Promise.all([
           db
@@ -87,7 +105,22 @@ export async function listAdminExamModules(): Promise<AdminExamModuleSummary[]> 
             .select("question_id")
             .in("question_id", questionIds),
         ])
-      : [{ data: [] }, { data: [] }];
+      : [
+          { data: [], error: null },
+          { data: [], error: null },
+        ];
+
+  if (optionResult.error) {
+    throw new Error(
+      `Antwoordopties ophalen mislukt: ${optionResult.error.message}`
+    );
+  }
+  if (usageResult.error) {
+    throw new Error(`Gebruik van examenvragen ophalen mislukt: ${usageResult.error.message}`);
+  }
+
+  const options = optionResult.data;
+  const usageRows = usageResult.data;
 
   const optionsByQuestion = new Map<number, AdminExamAnswerOption[]>();
   for (const option of options ?? []) {
@@ -196,7 +229,8 @@ export async function saveExamQuestionAdmin(
   const validationError = validateExamQuestionInput(input);
   if (validationError) return { error: validationError };
 
-  const db = await createClient();
+  await requireAdmin();
+  const db = createServiceClient();
   const examResult = await ensureExamForModule(input.moduleId);
   if (examResult.error || !examResult.examId) {
     return { error: examResult.error ?? "Kon de toets niet aanmaken." };
@@ -298,7 +332,8 @@ export async function setExamQuestionActiveAdmin(
   isActive: boolean,
   actorStudentId: string
 ): Promise<{ error?: string }> {
-  const db = await createClient();
+  await requireAdmin();
+  const db = createServiceClient();
   const { error } = await db
     .from("exam_questions")
     .update({ is_active: isActive, updated_by: actorStudentId })
@@ -312,7 +347,8 @@ export async function archiveExamQuestionAdmin(
   questionId: number,
   actorStudentId: string
 ): Promise<{ error?: string }> {
-  const db = await createClient();
+  await requireAdmin();
+  const db = createServiceClient();
   const { error } = await db
     .from("exam_questions")
     .update({
@@ -328,7 +364,7 @@ export async function archiveExamQuestionAdmin(
 async function ensureExamForModule(
   moduleId: number
 ): Promise<{ examId?: number; error?: string }> {
-  const db = await createClient();
+  const db = createServiceClient();
   const { data: existing, error: existingError } = await db
     .from("exams")
     .select("id")
@@ -365,7 +401,7 @@ async function ensureExamForModule(
 }
 
 async function getNextQuestionOrder(moduleId: number): Promise<number> {
-  const db = await createClient();
+  const db = createServiceClient();
   const { data } = await db
     .from("exam_questions")
     .select("order_index")

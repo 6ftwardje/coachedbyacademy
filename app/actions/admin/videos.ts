@@ -120,7 +120,10 @@ function slugify(value: string): string {
     .slice(0, 90);
 }
 
-function readModuleInput(formData: FormData, options?: { requireOrder?: boolean }) {
+function readModuleInput(
+  formData: FormData,
+  options?: { requireOrder?: boolean },
+) {
   const title = asString(formData.get("title"));
   const slug = slugify(asString(formData.get("slug")) || title);
   const orderIndex = parsePositiveInteger(formData.get("order_index"));
@@ -144,7 +147,10 @@ function readModuleInput(formData: FormData, options?: { requireOrder?: boolean 
   };
 }
 
-function readLessonInput(formData: FormData, options?: { requireOrder?: boolean }) {
+function readLessonInput(
+  formData: FormData,
+  options?: { requireOrder?: boolean },
+) {
   const moduleId = parsePositiveInteger(formData.get("module_id"));
   const title = asString(formData.get("title"));
   const slug = slugify(asString(formData.get("slug")) || title);
@@ -172,10 +178,12 @@ function readLessonInput(formData: FormData, options?: { requireOrder?: boolean 
   };
 }
 
-async function prepareCreateInput<T extends { slug: string; order_index: number | null }>(
+async function prepareCreateInput<
+  T extends { slug: string; order_index: number | null },
+>(
   table: ContentTable,
   input: T,
-  getNextOrder: () => Promise<number>
+  getNextOrder: () => Promise<number>,
 ): Promise<T & { order_index: number }> {
   return {
     ...input,
@@ -187,7 +195,7 @@ async function prepareCreateInput<T extends { slug: string; order_index: number 
 async function prepareUpdateSlug(
   table: ContentTable,
   slug: string,
-  currentId: number
+  currentId: number,
 ): Promise<{ slug: string } | { error: string }> {
   const uniqueSlug = await getUniqueSlugAdmin(table, slug, currentId);
   if (uniqueSlug !== slug) {
@@ -212,7 +220,7 @@ function revalidateVideoPaths(lessonSlug?: string) {
 }
 
 export async function adminCreateMuxUpload(
-  lessonIdRaw: unknown
+  lessonIdRaw: unknown,
 ): Promise<ActionResult<{ uploadId?: string; uploadUrl?: string }>> {
   const { actorStudent } = await requireAdmin();
   const lessonId = parseLessonId(lessonIdRaw);
@@ -233,8 +241,6 @@ export async function adminCreateMuxUpload(
       mux_upload_id: upload.id,
       mux_status: "preparing",
       mux_playback_policy: "public",
-      mux_asset_id: null,
-      mux_playback_id: null,
       mux_error_message: null,
     });
 
@@ -250,7 +256,8 @@ export async function adminCreateMuxUpload(
   } catch (error) {
     return {
       success: false,
-      error: error instanceof Error ? error.message : "Could not create Mux upload",
+      error:
+        error instanceof Error ? error.message : "Could not create Mux upload",
     };
   }
 }
@@ -258,7 +265,7 @@ export async function adminCreateMuxUpload(
 export async function adminCreateThumbnailUpload(
   targetRaw: unknown,
   entityIdRaw: unknown,
-  fileInput: ThumbnailUploadInput
+  fileInput: ThumbnailUploadInput,
 ): Promise<
   ActionResult<{ path?: string; token?: string; publicUrl?: string }>
 > {
@@ -289,7 +296,8 @@ export async function adminCreateThumbnailUpload(
     };
   }
 
-  const publicUrl = db.storage.from(THUMBNAIL_BUCKET).getPublicUrl(path).data.publicUrl;
+  const publicUrl = db.storage.from(THUMBNAIL_BUCKET).getPublicUrl(path)
+    .data.publicUrl;
 
   logAdminAction("content.thumbnail_upload_created", {
     actorStudentId: actorStudent.id,
@@ -306,14 +314,15 @@ export async function adminCreateThumbnailUpload(
 
 export async function adminUpdateModuleThumbnail(
   moduleIdRaw: unknown,
-  thumbnailUrlRaw: unknown
+  thumbnailUrlRaw: unknown,
 ): Promise<ActionResult> {
   const { actorStudent } = await requireAdmin();
   const moduleId = parsePositiveInteger(moduleIdRaw);
   if (!moduleId) return { success: false, error: "Invalid module." };
 
   const thumbnailUrl = asNullableString(thumbnailUrlRaw);
-  if (!thumbnailUrl) return { success: false, error: "Thumbnail URL is required." };
+  if (!thumbnailUrl)
+    return { success: false, error: "Thumbnail URL is required." };
 
   const db = await createClient();
   const { data, error } = await db
@@ -338,14 +347,15 @@ export async function adminUpdateModuleThumbnail(
 
 export async function adminUpdateLessonThumbnail(
   lessonIdRaw: unknown,
-  thumbnailUrlRaw: unknown
+  thumbnailUrlRaw: unknown,
 ): Promise<ActionResult> {
   const { actorStudent } = await requireAdmin();
   const lessonId = parseLessonId(lessonIdRaw);
   if (!lessonId) return { success: false, error: "Invalid lesson." };
 
   const thumbnailUrl = asNullableString(thumbnailUrlRaw);
-  if (!thumbnailUrl) return { success: false, error: "Thumbnail URL is required." };
+  if (!thumbnailUrl)
+    return { success: false, error: "Thumbnail URL is required." };
 
   const db = await createClient();
   const { data, error } = await db
@@ -368,14 +378,14 @@ export async function adminUpdateLessonThumbnail(
 }
 
 export async function adminCreateModule(
-  formData: FormData
+  formData: FormData,
 ): Promise<ActionResult<{ moduleId?: number }>> {
   const { actorStudent } = await requireAdmin();
   const parsed = readModuleInput(formData);
   if ("error" in parsed) return { success: false, error: parsed.error };
 
   const input = await prepareCreateInput("modules", parsed.input, () =>
-    getNextModuleOrderAdmin()
+    getNextModuleOrderAdmin(),
   );
   const { module, error } = await createModuleAdmin(input);
   if (error) return { success: false, error };
@@ -391,7 +401,7 @@ export async function adminCreateModule(
 
 export async function adminUpdateModule(
   moduleIdRaw: unknown,
-  formData: FormData
+  formData: FormData,
 ): Promise<ActionResult> {
   const { actorStudent } = await requireAdmin();
   const moduleId = parsePositiveInteger(moduleIdRaw);
@@ -424,14 +434,14 @@ export async function adminUpdateModule(
 }
 
 export async function adminCreateLesson(
-  formData: FormData
+  formData: FormData,
 ): Promise<ActionResult<{ lessonId?: number }>> {
   const { actorStudent } = await requireAdmin();
   const parsed = readLessonInput(formData);
   if ("error" in parsed) return { success: false, error: parsed.error };
 
   const input = await prepareCreateInput("lessons", parsed.input, () =>
-    getNextLessonOrderAdmin(parsed.input.module_id)
+    getNextLessonOrderAdmin(parsed.input.module_id),
   );
   const { lesson, error } = await createLessonAdmin(input);
   if (error) return { success: false, error };
@@ -446,14 +456,16 @@ export async function adminCreateLesson(
 }
 
 export async function adminCreateLessonMuxUpload(
-  formData: FormData
-): Promise<ActionResult<{ lessonId?: number; uploadId?: string; uploadUrl?: string }>> {
+  formData: FormData,
+): Promise<
+  ActionResult<{ lessonId?: number; uploadId?: string; uploadUrl?: string }>
+> {
   const { actorStudent } = await requireAdmin();
   const parsed = readLessonInput(formData);
   if ("error" in parsed) return { success: false, error: parsed.error };
 
   const input = await prepareCreateInput("lessons", parsed.input, () =>
-    getNextLessonOrderAdmin(parsed.input.module_id)
+    getNextLessonOrderAdmin(parsed.input.module_id),
   );
   const { lesson, error } = await createLessonAdmin({
     ...input,
@@ -461,7 +473,8 @@ export async function adminCreateLessonMuxUpload(
     mux_status: "preparing",
     mux_playback_policy: "public",
   });
-  if (error || !lesson) return { success: false, error: error ?? "Could not create lesson." };
+  if (error || !lesson)
+    return { success: false, error: error ?? "Could not create lesson." };
 
   try {
     const upload = await createMuxDirectUpload({
@@ -475,7 +488,9 @@ export async function adminCreateLessonMuxUpload(
       mux_status: "preparing",
       mux_error_message: null,
     });
-    if (updated.error) return { success: false, error: updated.error };
+    if (updated.error) {
+      return { success: false, error: updated.error, lessonId: lesson.id };
+    }
 
     logAdminAction("content.lesson_created_with_mux_upload", {
       actorStudentId: actorStudent.id,
@@ -501,14 +516,16 @@ export async function adminCreateLessonMuxUpload(
     });
     return {
       success: false,
-      error: error instanceof Error ? error.message : "Could not create Mux upload.",
+      error:
+        error instanceof Error ? error.message : "Could not create Mux upload.",
+      lessonId: lesson.id,
     };
   }
 }
 
 export async function adminUpdateLesson(
   lessonIdRaw: unknown,
-  formData: FormData
+  formData: FormData,
 ): Promise<ActionResult> {
   const { actorStudent } = await requireAdmin();
   const lessonId = parseLessonId(lessonIdRaw);
@@ -569,7 +586,7 @@ export async function adminUpdateLesson(
 export async function adminMoveLessonToModule(
   lessonIdRaw: unknown,
   targetModuleIdRaw: unknown,
-  insertBeforeLessonIdRaw?: unknown
+  insertBeforeLessonIdRaw?: unknown,
 ): Promise<ActionResult> {
   const { actorStudent } = await requireAdmin();
   const lessonId = parseLessonId(lessonIdRaw);
@@ -611,7 +628,7 @@ export async function adminMoveLessonToModule(
 }
 
 export async function adminDeleteLesson(
-  lessonIdRaw: unknown
+  lessonIdRaw: unknown,
 ): Promise<ActionResult> {
   const { actorStudent } = await requireAdmin();
   const lessonId = parseLessonId(lessonIdRaw);
@@ -633,7 +650,7 @@ export async function adminDeleteLesson(
 }
 
 export async function adminDeleteModule(
-  moduleIdRaw: unknown
+  moduleIdRaw: unknown,
 ): Promise<ActionResult> {
   const { actorStudent } = await requireAdmin();
   const moduleId = parsePositiveInteger(moduleIdRaw);
@@ -652,7 +669,7 @@ export async function adminDeleteModule(
 }
 
 export async function adminReorderModules(
-  orderedIdsRaw: unknown
+  orderedIdsRaw: unknown,
 ): Promise<ActionResult> {
   const { actorStudent } = await requireAdmin();
   const orderedIds = parsePositiveIntegerList(orderedIdsRaw);
@@ -672,7 +689,7 @@ export async function adminReorderModules(
 
 export async function adminReorderLessons(
   moduleIdRaw: unknown,
-  orderedIdsRaw: unknown
+  orderedIdsRaw: unknown,
 ): Promise<ActionResult> {
   const { actorStudent } = await requireAdmin();
   const moduleId = parsePositiveInteger(moduleIdRaw);
@@ -695,7 +712,7 @@ export async function adminReorderLessons(
 
 export async function adminSyncMuxUpload(
   lessonIdRaw: unknown,
-  uploadIdRaw?: unknown
+  uploadIdRaw?: unknown,
 ): Promise<ActionResult<{ status?: string }>> {
   const { actorStudent } = await requireAdmin();
   const lessonId = parseLessonId(lessonIdRaw);
@@ -704,10 +721,19 @@ export async function adminSyncMuxUpload(
   const lesson = await getLessonForVideoAdmin(lessonId);
   if (!lesson) return { success: false, error: "Lesson not found" };
 
-  const uploadId =
+  const requestedUploadId =
     typeof uploadIdRaw === "string" && uploadIdRaw.trim()
       ? uploadIdRaw.trim()
-      : lesson.mux_upload_id;
+      : null;
+
+  if (requestedUploadId && lesson.mux_upload_id !== requestedUploadId) {
+    return {
+      success: false,
+      error: "A newer upload is already attached to this lesson.",
+    };
+  }
+
+  const uploadId = requestedUploadId ?? lesson.mux_upload_id;
 
   if (!uploadId) {
     return { success: false, error: "This lesson has no Mux upload yet." };
@@ -745,24 +771,39 @@ export async function adminSyncMuxUpload(
       asset.playback_ids?.[0] ??
       null;
     const assetError = getMuxErrorMessage(asset.errors);
-    const muxStatus = asset.status === "ready" ? "ready" : asset.status === "errored" ? "errored" : "preparing";
-    const playbackUrl = playback ? `https://stream.mux.com/${playback.id}.m3u8` : null;
+    const muxStatus =
+      asset.status === "ready"
+        ? "ready"
+        : asset.status === "errored"
+          ? "errored"
+          : "preparing";
+    const playbackUrl = playback
+      ? `https://stream.mux.com/${playback.id}.m3u8`
+      : null;
 
+    const replacementIsReady = muxStatus === "ready" && playback !== null;
     const { error } = await updateLessonVideoAdmin(lessonId, {
-      video_provider: "mux",
-      video_url: playbackUrl,
-      video_duration_seconds:
-        typeof asset.duration === "number" ? Math.round(asset.duration) : null,
-      thumbnail_url: lesson.thumbnail_url ?? getMuxThumbnailUrl(playback?.id ?? null),
       mux_upload_id: upload.id,
-      mux_asset_id: asset.id,
-      mux_playback_id: playback?.id ?? null,
-      mux_playback_policy: playback?.policy ?? "public",
       mux_status: muxStatus,
       mux_error_message:
         muxStatus === "errored"
-          ? assetError ?? "Mux could not process this asset."
+          ? (assetError ?? "Mux could not process this asset.")
           : null,
+      ...(replacementIsReady
+        ? {
+            video_provider: "mux" as const,
+            video_url: playbackUrl,
+            video_duration_seconds:
+              typeof asset.duration === "number"
+                ? Math.round(asset.duration)
+                : null,
+            thumbnail_url:
+              lesson.thumbnail_url ?? getMuxThumbnailUrl(playback.id),
+            mux_asset_id: asset.id,
+            mux_playback_id: playback.id,
+            mux_playback_policy: playback.policy ?? "public",
+          }
+        : {}),
     });
 
     if (error) return { success: false, error };
@@ -782,7 +823,44 @@ export async function adminSyncMuxUpload(
   } catch (error) {
     return {
       success: false,
-      error: error instanceof Error ? error.message : "Could not sync Mux upload",
+      error:
+        error instanceof Error ? error.message : "Could not sync Mux upload",
     };
   }
+}
+
+export async function adminRecordMuxUploadFailure(
+  lessonIdRaw: unknown,
+  uploadIdRaw: unknown,
+  messageRaw: unknown,
+): Promise<ActionResult> {
+  const { actorStudent } = await requireAdmin();
+  const lessonId = parseLessonId(lessonIdRaw);
+  const uploadId = asString(uploadIdRaw);
+  const message = asString(messageRaw).slice(0, 500);
+  if (!lessonId || !uploadId) {
+    return { success: false, error: "Invalid upload failure." };
+  }
+
+  const lesson = await getLessonForVideoAdmin(lessonId);
+  if (!lesson) return { success: false, error: "Lesson not found." };
+  if (lesson.mux_upload_id !== uploadId) {
+    return {
+      success: false,
+      error: "A newer upload is already attached to this lesson.",
+    };
+  }
+
+  const { error } = await updateLessonVideoAdmin(lessonId, {
+    mux_status: "errored",
+    mux_error_message: message || "Upload did not reach Mux.",
+  });
+  if (error) return { success: false, error };
+
+  logAdminAction("video.mux_upload_failed", {
+    actorStudentId: actorStudent.id,
+    metadata: { lessonId, uploadId, message },
+  });
+  revalidateVideoPaths(lesson.slug);
+  return { success: true };
 }

@@ -8,7 +8,7 @@
     "start": "next start",
     "lint": "next lint",
     "test:e2e": "playwright test",
-    "test:e2e:production": "E2E_BASE_URL=https://coachedbycourse.netlify.app playwright test",
+    "test:e2e:production": "E2E_BASE_URL=https://coachedbymentorship.be playwright test",
     "perf:baseline": "node scripts/performance-baseline.mjs"
   },
   "dependencies": {

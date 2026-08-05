@@ -9,6 +9,7 @@ export function PageHeader({
   description,
   actions,
   meta,
+  compact = false,
 }: {
   breadcrumbs?: BreadcrumbItem[];
   eyebrow?: string;
@@ -16,17 +17,20 @@ export function PageHeader({
   description?: ReactNode;
   actions?: ReactNode;
   meta?: ReactNode;
+  compact?: boolean;
 }) {
   return (
-    <header className="mb-8 sm:mb-10 lg:mb-12">
+    <header className={compact ? "mb-5 shrink-0" : "mb-8 sm:mb-10 lg:mb-12"}>
       {breadcrumbs && breadcrumbs.length > 0 && (
-        <div className="mb-5">
+        <div className={compact ? "mb-3" : "mb-5"}>
           <Breadcrumbs items={breadcrumbs} />
         </div>
       )}
 
-      <div className="flex flex-col gap-5 lg:flex-row lg:items-end lg:justify-between lg:gap-8">
-        <div className="min-w-0 space-y-3">
+      <div
+        className={`flex flex-col lg:flex-row lg:items-end lg:justify-between ${compact ? "gap-3 lg:gap-6" : "gap-5 lg:gap-8"}`}
+      >
+        <div className={`min-w-0 ${compact ? "space-y-2" : "space-y-3"}`}>
           {eyebrow && <p className="cb-eyebrow">{eyebrow}</p>}
           <h1 className="cb-page-title">{title}</h1>
           {description && <p className="cb-body max-w-2xl">{description}</p>}

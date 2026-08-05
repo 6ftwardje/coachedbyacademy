@@ -10,11 +10,21 @@ type AuthMode = "login" | "register" | "reset";
 type FormStatus = "idle" | "loading" | "success" | "error";
 type AuthFailure = {
   status?: number;
+  code?: string;
+  message?: string;
 };
 
 function getEmailAuthErrorMessage(error: AuthFailure, fallback: string) {
   if (error.status === 429) {
     return "Er zijn te veel e-mails aangevraagd. Wacht even en probeer het later opnieuw.";
+  }
+
+  if (
+    error.status === 500 &&
+    (error.code === "unexpected_failure" ||
+      error.message?.toLowerCase().includes("sending"))
+  ) {
+    return "De e-mail kon niet worden verstuurd. Probeer het later opnieuw.";
   }
 
   return fallback;
@@ -170,7 +180,7 @@ function AuthForm() {
         setMessage(
           getEmailAuthErrorMessage(
             error,
-            "Registreren lukt momenteel niet. Probeer het later opnieuw."
+            "Je account kon niet worden aangemaakt. Probeer het later opnieuw."
           )
         );
         return;

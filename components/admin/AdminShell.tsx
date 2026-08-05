@@ -168,6 +168,8 @@ export function AdminShell({
   children: React.ReactNode;
   studentName: string | null;
 }) {
+  const pathname = usePathname();
+  const isVideoWorkspace = pathname === "/admin/videos";
   const [mobileOpen, setMobileOpen] = useState(false);
 
   useEffect(() => {
@@ -258,8 +260,16 @@ export function AdminShell({
           <div className="w-[72px]" aria-hidden />
         </div>
 
-        <main className="min-h-0 flex-1 overflow-y-auto overscroll-contain">
-          <div className="mx-auto w-full max-w-[1400px] px-4 py-8 sm:px-8 sm:py-10 lg:px-12 lg:py-12">
+        <main
+          className={`min-h-0 flex-1 overscroll-contain ${isVideoWorkspace ? "overflow-y-auto lg:overflow-hidden" : "overflow-y-auto"}`}
+        >
+          <div
+            className={
+              isVideoWorkspace
+                ? "mx-auto w-full px-4 py-4 sm:px-6 sm:py-5 lg:h-full lg:max-w-none lg:px-8 lg:py-5 2xl:px-10"
+                : "mx-auto w-full max-w-[1400px] px-4 py-8 sm:px-8 sm:py-10 lg:px-12 lg:py-12"
+            }
+          >
             <PageLoadOverlay>{children}</PageLoadOverlay>
           </div>
         </main>
