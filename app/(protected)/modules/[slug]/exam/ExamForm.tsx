@@ -37,8 +37,9 @@ export function ExamForm({
   const canSubmit = allAnswered && !submitting && !result;
   const progressValue =
     questions.length > 0 ? Math.round(((currentIndex + 1) / questions.length) * 100) : 0;
+  const reviewHref = `/modules/${moduleSlug}/exam/resultaat?poging=${attempt.attemptId}`;
 
-  function handleSubmit(e: React.FormEvent) {
+  async function handleSubmit(e: React.FormEvent) {
     e.preventDefault();
     if (!canSubmit) return;
 
@@ -50,15 +51,19 @@ export function ExamForm({
       selectedOptionId: answers[q.id],
     }));
 
-    submitModuleExam(attempt.attemptId, answersList).then((res) => {
-      setSubmitting(false);
+    try {
+      const res = await submitModuleExam(attempt.attemptId, answersList);
       if (res.success && res.score != null && res.passed != null) {
         setResult({ score: res.score, passed: res.passed });
-        router.refresh();
+        router.replace(reviewHref);
       } else {
         setError(res.error ?? "Indienen mislukt.");
       }
-    });
+    } catch {
+      setError("Indienen mislukt. Probeer het opnieuw.");
+    } finally {
+      setSubmitting(false);
+    }
   }
 
   if (result) {
@@ -84,6 +89,9 @@ export function ExamForm({
         </div>
 
         <div className="mt-7 flex flex-col sm:flex-row sm:flex-wrap gap-3">
+          <Link href={reviewHref} className="cb-btn cb-btn-secondary">
+            Bekijk je antwoorden
+          </Link>
           <Link
             href={`/modules/${moduleSlug}`}
             className="cb-btn cb-btn-secondary"

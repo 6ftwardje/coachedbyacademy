@@ -3,6 +3,7 @@ import type {
   Exam,
   ExamQuestion,
   ExamResult,
+  ModuleExamReview,
   SerializedExamAttempt,
 } from "@/lib/types";
 
@@ -102,6 +103,24 @@ export async function startModuleExam(
   return normalizeStartExamResponse(data);
 }
 
+export async function getModuleExamReview(
+  moduleId: number,
+  { attemptId, includeAnswers = true }: {
+    attemptId?: string;
+    includeAnswers?: boolean;
+  } = {},
+) {
+  const supabase = await createClient();
+  const { data, error } = await supabase.rpc("get_module_exam_review", {
+    p_module_id: moduleId,
+    p_attempt_id: attemptId ?? null,
+    p_include_answers: includeAnswers,
+  });
+
+  if (error) console.error("getModuleExamReview", error.message);
+  return { review: data as ModuleExamReview | null, error };
+}
+
 function normalizeStartExamResponse(data: unknown): StartExamRpcResponse {
   if (!data || typeof data !== "object") {
     return { success: false, error: "De toets gaf geen geldig antwoord terug." };
@@ -145,7 +164,6 @@ function normalizeSerializedAttempt(value: unknown): SerializedExamAttempt {
       return {
         id: Number(q.id ?? 0),
         questionText: String(q.questionText ?? ""),
-        explanation: q.explanation == null ? null : String(q.explanation),
         options: options.map((option) => {
           const opt = option as Record<string, unknown>;
           return {

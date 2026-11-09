@@ -220,7 +220,6 @@ export type ExamAttemptOption = {
 export type ExamAttemptQuestion = {
   id: number;
   questionText: string;
-  explanation: string | null;
   options: ExamAttemptOption[];
 };
 
@@ -233,6 +232,25 @@ export type SerializedExamAttempt = {
   passed: boolean | null;
   totalQuestions: number;
   questions: ExamAttemptQuestion[];
+};
+
+export type ExamReviewQuestion = {
+  position: number;
+  questionText: string;
+  selectedOptionText: string;
+  isCorrect: boolean;
+  correctOptionText: string | null;
+  feedback: string | null;
+};
+
+export type ModuleExamReview = {
+  attemptId: string;
+  examTitle: string;
+  score: number;
+  passed: boolean;
+  correctCount: number | null;
+  totalQuestions: number;
+  questions: ExamReviewQuestion[] | null;
 };
 
 export type ExamResult = {

@@ -5,7 +5,7 @@ import { getModuleBySlug } from "@/lib/modules";
 import { getPublishedLessonsByModuleId } from "@/lib/lessons";
 import { getLessonStatuses, lessonsWithStatus } from "@/lib/lesson-gate";
 import { getModuleAccessMap } from "@/lib/module-gate";
-import { getExamByModuleId, hasPassedExam } from "@/lib/exams";
+import { getExamByModuleId, getModuleExamReview, hasPassedExam } from "@/lib/exams";
 import { getPublishedModules } from "@/lib/modules";
 import { PageHeader } from "@/components/layout/PageHeader";
 import { AppPageLayout } from "@/components/layout/AppPageLayout";
@@ -44,6 +44,9 @@ export default async function ModuleDetailPage({ params }: Props) {
     getPublishedModules(),
     getExamByModuleId(moduleData.id),
   ]);
+  const examReview = exam
+    ? getModuleExamReview(moduleData.id, { includeAnswers: false })
+    : null;
 
   const [statusMap, moduleAccessMap, hasPassedThisExam] = parallelDetailReads
     ? await timeAsync("[perf] module.detail.student-state", () =>
@@ -89,6 +92,9 @@ export default async function ModuleDetailPage({ params }: Props) {
       </div>
     );
   }
+
+  const latestReview = (await examReview)?.review;
+  const reviewHref = `/modules/${moduleData.slug}/exam/resultaat`;
 
   const rail = (
     <>
@@ -145,6 +151,13 @@ export default async function ModuleDetailPage({ params }: Props) {
             >
               Toets vergrendeld
             </button>
+          )}
+          {latestReview && (
+            <div className="mt-3 hidden lg:block">
+              <Link href={reviewHref} className="cb-btn cb-btn-secondary w-full">
+                Bekijk laatste resultaat
+              </Link>
+            </div>
           )}
         </RightRailCard>
       )}
@@ -276,6 +289,13 @@ export default async function ModuleDetailPage({ params }: Props) {
             >
               Toets vergrendeld
             </button>
+          )}
+          {latestReview && (
+            <div className="mt-3">
+              <Link href={reviewHref} className="cb-btn cb-btn-secondary">
+                Bekijk laatste resultaat
+              </Link>
+            </div>
           )}
         </section>
       )}
