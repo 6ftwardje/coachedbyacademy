@@ -6,6 +6,7 @@ import { AccessLevelSelect } from "@/components/admin/AccessLevelSelect";
 import { StudentProgressPanel } from "@/components/admin/StudentProgressPanel";
 import { StudentExamOverview } from "@/components/admin/StudentExamOverview";
 import { StudentModuleAccessPanel } from "@/components/admin/StudentModuleAccessPanel";
+import { DeleteStudentButton } from "@/components/admin/DeleteStudentButton";
 import { AdminDangerZone } from "@/components/admin/AdminDangerZone";
 import { ExamAnalyticsPlaceholder } from "@/components/admin/ExamAnalyticsPlaceholder";
 import { getAdminStudentDetail } from "@/lib/admin/students";
@@ -141,8 +142,7 @@ export default async function AdminStudentDetailPage({
                 Module & lesson progress
               </h2>
               <p className="cb-body max-w-prose">
-                Lessons are grouped by module. Actions only affect lesson progress unless stated
-                otherwise; exam results stay intact unless you add a dedicated future workflow.
+                Changes to lesson progress in this section leave exam results intact.
               </p>
               <StudentProgressPanel modules={modules} studentId={student.id} />
             </section>
@@ -153,7 +153,24 @@ export default async function AdminStudentDetailPage({
           </>
         }
         rail={
-          <AdminDangerZone studentId={student.id} studentLabel={label} />
+          <AdminDangerZone studentId={student.id} studentLabel={label}>
+            {student.id !== actorStudent.id && [1, 2].includes(student.access_level) && (
+              detail.lastSignIn === undefined ? (
+                <p className="cb-caption mt-4">
+                  Reload this profile to verify the login before deleting the account.
+                </p>
+              ) : (
+                <DeleteStudentButton
+                  key={student.id}
+                  studentId={student.id}
+                  studentName={student.name}
+                  email={student.email}
+                  lastSignIn={detail.lastSignIn}
+                  completedLessons={progressOverview.completedLessons}
+                />
+              )
+            )}
+          </AdminDangerZone>
         }
       />
     </div>

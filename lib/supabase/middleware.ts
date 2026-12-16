@@ -125,7 +125,10 @@ export async function updateSession(request: NextRequest) {
 
   let verifiedUserId: string | null = null;
 
-  if (process.env.PROJECT_SPEED_LOCAL_AUTH_CLAIMS === "on") {
+  // A deleted login can still have an unexpired local token. On return from
+  // a protected route, check Auth before redirecting back to the dashboard.
+  const returningToLogin = pathname === "/" && request.nextUrl.searchParams.has("redirectedFrom");
+  if (process.env.PROJECT_SPEED_LOCAL_AUTH_CLAIMS === "on" && !returningToLogin) {
     const { data, error } = await timeAsync(
       "[perf] middleware.auth.getClaims",
       () => supabase.auth.getClaims()

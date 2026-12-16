@@ -61,13 +61,19 @@ export default async function AdminStudentsPage({
         ]}
         eyebrow="Directory"
         title="Students"
-        description="Search by name or email, sort the list, and open a profile for full progress control."
+        description="Search by name or email. Open a profile to manage access, review progress or delete a student."
         actions={
           <Link href="/admin/students/new" className="cb-btn cb-btn-primary text-sm">
             Add student
           </Link>
         }
       />
+
+      {sp.deleted === "1" && (
+        <p role="status" className="cb-panel mb-6 px-5 py-4 text-sm font-semibold">
+          Student account deleted.
+        </p>
+      )}
 
       <form
         method="get"
@@ -128,8 +134,9 @@ export default async function AdminStudentsPage({
 
       <div className="mt-6 flex flex-col items-center justify-between gap-3 border-t border-[var(--border)] pt-6 sm:flex-row">
         <p className="cb-caption">
-          Showing {(page - 1) * PAGE_SIZE + 1}–
-          {(page - 1) * PAGE_SIZE + rows.length}
+          {rows.length > 0
+            ? `Showing ${(page - 1) * PAGE_SIZE + 1}–${(page - 1) * PAGE_SIZE + rows.length}`
+            : "No results on this page"}
         </p>
         <div className="flex gap-2">
           <Link

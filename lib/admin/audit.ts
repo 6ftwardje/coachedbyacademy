@@ -1,7 +1,7 @@
 import type { Student } from "@/lib/types";
 
 /**
- * Only log access and progress changes. Keep emails and arbitrary metadata out.
+ * Only log account, access and progress changes. Keep emails and arbitrary metadata out.
  * Call from admin mutations after successful writes.
  */
 export function logAdminAction(
@@ -14,6 +14,7 @@ export function logAdminAction(
 ) {
   if (
     event.startsWith("progress.") ||
+    event === "student.deleted" ||
     event === "student.module_access_updated" ||
     event === "student.access_level_updated"
   ) {

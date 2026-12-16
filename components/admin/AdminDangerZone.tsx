@@ -2,9 +2,14 @@ import {
   adminMarkAcademyLessonsComplete,
   adminResetStudentAllProgress,
 } from "@/app/actions/admin/progress";
+import type { ReactNode } from "react";
 import { ConfirmForm } from "@/components/admin/ConfirmForm";
 
-export function AdminDangerZone({ studentId, studentLabel }: { studentId: string; studentLabel: string }) {
+export function AdminDangerZone({ studentId, studentLabel, children }: {
+  studentId: string;
+  studentLabel: string;
+  children?: ReactNode;
+}) {
   return (
     <section
       className="rounded-2xl border border-red-500/25 bg-red-500/[0.06] p-6 dark:bg-red-950/30"
@@ -14,8 +19,7 @@ export function AdminDangerZone({ studentId, studentLabel }: { studentId: string
         Danger zone
       </h3>
       <p className="cb-caption mt-2 max-w-prose">
-        Lesson progress only. Exam results are never changed from these actions. Scope is explicit for
-        each button.
+        Marking or resetting lesson progress leaves exam results intact.
       </p>
       <div className="mt-5 flex flex-col gap-3">
         <ConfirmForm
@@ -35,6 +39,7 @@ export function AdminDangerZone({ studentId, studentLabel }: { studentId: string
           </button>
         </ConfirmForm>
       </div>
+      {children}
     </section>
   );
 }
