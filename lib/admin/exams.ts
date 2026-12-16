@@ -26,19 +26,19 @@ export async function getExamSummariesByModuleForStudent(
     .select(ADMIN_EXAM_SELECT)
     .in("module_id", moduleIds);
 
-  if (examsError || !exams?.length) {
-    return result;
-  }
+  if (examsError) throw new Error(examsError.message);
+  if (!exams?.length) return result;
 
   const examRows = exams as Exam[];
   const examIds = examRows.map((e) => e.id);
 
-  const { data: allResults } = await db
+  const { data: allResults, error: resultsError } = await db
     .from("exam_results")
     .select("exam_id, score, passed, submitted_at")
     .eq("student_id", studentId)
     .in("exam_id", examIds)
     .order("submitted_at", { ascending: false });
+  if (resultsError) throw new Error(resultsError.message);
 
   const byExam = new Map<
     number,

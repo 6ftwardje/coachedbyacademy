@@ -90,14 +90,14 @@ export default async function AdminStudentDetailPage({
                   </dd>
                 </div>
                 <div>
-                  <dt className="cb-caption text-xs font-bold uppercase tracking-wider">Last seen</dt>
+                  <dt className="cb-caption text-xs font-bold uppercase tracking-wider">Last sign-in</dt>
                   <dd className="mt-1 text-[var(--foreground)]">
-                    {student.last_seen
+                    {detail.lastSignIn
                       ? new Intl.DateTimeFormat(undefined, {
                           dateStyle: "medium",
                           timeStyle: "short",
-                        }).format(new Date(student.last_seen))
-                      : "—"}
+                        }).format(new Date(detail.lastSignIn))
+                      : detail.lastSignIn === null ? "Never signed in" : "Unavailable"}
                   </dd>
                 </div>
               </dl>

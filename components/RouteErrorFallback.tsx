@@ -31,7 +31,12 @@ export function RouteErrorFallback({
         <p className="mt-3 cb-body">{description}</p>
 
         <div className="mt-6 flex flex-col gap-3 sm:flex-row">
-          <button type="button" onClick={reset} className="cb-btn cb-btn-primary">
+          {/* Reset alone reuses a failed server render. Request fresh data for server errors. */}
+          <button
+            type="button"
+            onClick={error.digest ? () => window.location.reload() : reset}
+            className="cb-btn cb-btn-primary"
+          >
             Opnieuw proberen
           </button>
           <a href={homeHref} className="cb-btn cb-btn-secondary">

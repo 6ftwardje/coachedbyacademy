@@ -1,10 +1,7 @@
 import type { Module } from "@/lib/types";
 import { createClient } from "@/lib/supabase/server";
 import { getPublishedModules } from "@/lib/modules";
-import { isMissingSupabaseTableError } from "@/lib/supabase/errors";
 import { ALL_MODULES_ACCESS_LEVEL } from "@/lib/admin/constants";
-
-const STUDENT_MODULE_ACCESS_TABLE = "student_module_access";
 
 export type StudentModuleAccessScope = {
   hasExplicitAccess: boolean;
@@ -31,25 +28,9 @@ export async function getStudentModuleAccessScope(
       .maybeSingle(),
   ]);
 
-  if (moduleAccessError) {
-    if (
-      !isMissingSupabaseTableError(
-        moduleAccessError,
-        STUDENT_MODULE_ACCESS_TABLE
-      )
-    ) {
-      console.error(
-        "getStudentModuleAccessScope.moduleAccess",
-        moduleAccessError.message
-      );
-    }
-  }
-
-  if (studentError) {
-    console.error(
-      "getStudentModuleAccessScope.student",
-      studentError.message
-    );
+  // No grants means default access. A failed read is never an empty grant list.
+  if (moduleAccessError || studentError || !studentData) {
+    throw new Error("De moduletoegang kon niet worden gecontroleerd.");
   }
 
   const moduleIds = new Set(
@@ -90,7 +71,7 @@ export async function getModuleAccessMap(
   const ordered = [...modules].sort((a, b) => a.order_index - b.order_index);
   const accessScope = scope ?? (await getStudentModuleAccessScope(studentId));
 
-  if (accessScope.hasAllModulesAccess) {
+  if (accessScope.hasAllModulesAccess || accessScope.hasExplicitAccess) {
     for (const mod of ordered) {
       map.set(
         mod.id,
@@ -101,25 +82,28 @@ export async function getModuleAccessMap(
   }
 
   const supabase = await createClient();
-  const { data: results } = await supabase
+  const { data: results, error: resultsError } = await supabase
     .from("exam_results")
     .select("exam_id, passed")
     .eq("student_id", studentId)
     .eq("passed", true);
 
+  if (resultsError) throw new Error("De toetsresultaten konden niet worden opgehaald.");
   const passedExamIds = new Set(
     (results ?? []).map((r: { exam_id: number }) => r.exam_id)
   );
 
   // We need "passed exam for module with order_index K" to unlock "module with order_index K+1"
   const examIdByModuleId = new Map<number, number>();
-  const { data: exams } = await supabase
+  const { data: exams, error: examsError } = await supabase
     .from("exams")
     .select("id, module_id")
+    .eq("is_published", true)
     .in(
       "module_id",
       ordered.map((m) => m.id)
     );
+  if (examsError) throw new Error("De toetsen konden niet worden opgehaald.");
   for (const e of exams ?? []) {
     const row = e as { id: number; module_id: number };
     examIdByModuleId.set(row.module_id, row.id);
@@ -127,21 +111,6 @@ export async function getModuleAccessMap(
 
   for (let i = 0; i < ordered.length; i++) {
     const mod = ordered[i];
-    const isVisibleByAccessScope =
-      !accessScope.hasExplicitAccess || accessScope.moduleIds.has(mod.id);
-
-    if (!isVisibleByAccessScope) {
-      map.set(mod.id, false);
-      continue;
-    }
-
-    // A module selected by an admin is a direct access grant, not merely a
-    // visibility filter. This mirrors the start_module_exam database function.
-    if (accessScope.hasExplicitAccess) {
-      map.set(mod.id, true);
-      continue;
-    }
-
     if (i === 0) {
       map.set(mod.id, true);
     } else {

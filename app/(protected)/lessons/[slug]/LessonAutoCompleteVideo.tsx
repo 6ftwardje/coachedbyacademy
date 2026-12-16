@@ -1,52 +1,83 @@
 "use client";
 
-import { useRef, useState } from "react";
-import { useRouter } from "next/navigation";
+import { useCallback, useEffect, useRef, useState } from "react";
 import { VimeoPlayer } from "@/components/VimeoPlayer";
 import { markLessonComplete } from "@/app/actions/progress";
+import { saveWithRetry } from "@/lib/lesson-completion";
+
+type SaveState = "watching" | "saving" | "saved" | "failed";
 
 export function LessonAutoCompleteVideo({
+  studentId,
   lessonId,
   videoUrl,
   videoProvider,
   muxPlaybackId,
   muxPlaybackPolicy,
   title,
-  isCompleted,
   deferMuxUntilPlay = false,
 }: {
+  studentId: string;
   lessonId: number;
   videoUrl: string | null;
   videoProvider?: string;
   muxPlaybackId?: string | null;
   muxPlaybackPolicy?: "public" | "signed";
   title?: string;
-  isCompleted: boolean;
   deferMuxUntilPlay?: boolean;
 }) {
-  const router = useRouter();
-  const didMarkRef = useRef(false);
-  const [marking, setMarking] = useState(false);
+  const pendingKey = `lesson-completion:${studentId}:${lessonId}`;
+  const phase = useRef<SaveState>("watching");
+  const [state, setState] = useState<SaveState>("watching");
+  const [error, setError] = useState("");
 
-  async function handleEnded() {
-    if (isCompleted) return;
-    if (didMarkRef.current) return;
-    didMarkRef.current = true;
+  const save = useCallback(async () => {
+    if (phase.current === "saving" || phase.current === "saved") return;
+    phase.current = "saving";
+    setState("saving");
 
-    setMarking(true);
-    const res = await markLessonComplete(lessonId);
-    setMarking(false);
+    // Keep an interrupted attempt recoverable in the same tab. Storage
+    // can be disabled. Only the authenticated server action grants progress.
+    try {
+      sessionStorage.setItem(pendingKey, String(Date.now()));
+    } catch {}
 
-    if (res.success) {
-      router.refresh();
+    const result = await saveWithRetry(() => markLessonComplete(lessonId, studentId));
+    if (result.success) {
+      try {
+        sessionStorage.removeItem(pendingKey);
+      } catch {}
+      phase.current = "saved";
+      setState("saved");
     } else {
-      // Intentionally silent: the page will still reflect latest progress on refresh.
-      console.error(res.error ?? "De les kon niet als afgerond worden gemarkeerd.");
+      phase.current = "failed";
+      setError(result.error);
+      setState("failed");
     }
-  }
+  }, [lessonId, pendingKey, studentId]);
+
+  const handleEnded = useCallback(() => {
+    // Mux can emit several final time updates followed by ended.
+    if (phase.current === "watching") void save();
+  }, [save]);
+
+  useEffect(() => {
+    if (phase.current !== "watching") return;
+    try {
+      const timestamp = Number(sessionStorage.getItem(pendingKey));
+      const age = Date.now() - timestamp;
+      if (timestamp > 0 && age >= 0 && age < 30 * 60_000) {
+        phase.current = "failed";
+        setError("Je vorige poging om deze les op te slaan is onderbroken.");
+        setState("failed");
+      } else {
+        sessionStorage.removeItem(pendingKey);
+      }
+    } catch {}
+  }, [pendingKey]);
 
   return (
-    <div className="relative">
+    <div>
       <VimeoPlayer
         videoUrl={videoUrl}
         videoProvider={videoProvider}
@@ -56,13 +87,22 @@ export function LessonAutoCompleteVideo({
         onEnded={handleEnded}
         deferMuxUntilPlay={deferMuxUntilPlay}
       />
-      {marking ? (
-        <div className="pointer-events-none absolute inset-0 flex items-end justify-start p-4">
-          <div className="cb-panel px-4 py-2">
-            <span className="cb-caption">Voortgang opslaan...</span>
-          </div>
+      {state === "failed" ? (
+        <div className="mt-4 flex flex-wrap items-center justify-between gap-3">
+          <p role="alert" className="text-sm">{error}</p>
+          <button type="button" className="cb-btn cb-btn-secondary" onClick={save}>
+            Opnieuw opslaan
+          </button>
         </div>
-      ) : null}
+      ) : (
+        <p role="status" className="cb-caption mt-3">
+          {state === "saving"
+            ? "Je voortgang wordt opgeslagen…"
+            : state === "saved"
+              ? "Les afgerond. Je voortgang is opgeslagen."
+              : "Bekijk de video tot het einde. Je voortgang wordt dan automatisch opgeslagen."}
+        </p>
+      )}
     </div>
   );
 }

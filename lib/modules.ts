@@ -12,7 +12,7 @@ export async function getPublishedModules(): Promise<Module[]> {
     .eq("is_published", true)
     .order("order_index", { ascending: true });
 
-  if (error) return [];
+  if (error) throw new Error("De modules konden niet worden opgehaald.");
   return (data ?? []) as Module[];
 }
 

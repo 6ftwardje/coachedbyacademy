@@ -23,19 +23,19 @@ export function StudentModuleAccessPanel({
             Module access
           </h2>
           <p className="cb-caption mt-2 max-w-prose">
-            No selection follows the student&apos;s access level
+            With no selection, the student
             {accessLevel >= 2
-              ? " (all modules, without exam gates). "
-              : " (standard mentorship progression). "}
-            Select one or more modules to grant those modules directly, without
-            requiring earlier exams, and hide the other modules.
+              ? " can enter all modules. "
+              : " must pass each module exam to enter the next module. "}
+            Selecting modules gives direct access to those modules only.
+            Within each module, completing a lesson unlocks the next one.
           </p>
         </div>
         <span className="cb-badge cb-badge-available">
           {hasExplicitAccess
             ? `${selected.size} direct grants`
             : accessLevel >= 2
-              ? "All modules unlocked"
+              ? "All modules assigned"
               : "Standard flow"}
         </span>
       </div>

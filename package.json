@@ -7,6 +7,7 @@
     "build": "next build",
     "start": "next start",
     "lint": "next lint",
+    "test:progress": "node --test tests/unit/lesson-progress.test.mjs",
     "test:e2e": "playwright test",
     "test:e2e:production": "E2E_BASE_URL=https://coachedbymentorship.be playwright test",
     "perf:baseline": "node scripts/performance-baseline.mjs"

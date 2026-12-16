@@ -1,5 +1,4 @@
 import { createClient } from "@/lib/supabase/server";
-import type { Progress } from "@/lib/types";
 
 /**
  * Get progress rows for a student and a set of lesson IDs.
@@ -18,7 +17,10 @@ export async function getProgressByLessonIds(
     .eq("student_id", studentId)
     .in("lesson_id", lessonIds);
 
-  if (error) return new Map();
+  if (error || !data) {
+    console.error("lesson.progress.read_failed", { code: error?.code });
+    throw new Error("Je lesvoortgang kon niet worden opgehaald.");
+  }
 
   const map = new Map<number, { watched: boolean; watched_at: string | null }>();
   for (const row of data ?? []) {
@@ -37,7 +39,7 @@ export async function upsertLessonProgress(
   lessonId: number
 ): Promise<{ error: Error | null }> {
   const supabase = await createClient();
-  const { error } = await supabase.from("progress").upsert(
+  const { data, error } = await supabase.from("progress").upsert(
     {
       student_id: studentId,
       lesson_id: lessonId,
@@ -48,9 +50,12 @@ export async function upsertLessonProgress(
       onConflict: "student_id,lesson_id",
       ignoreDuplicates: false,
     }
-  );
+  ).select("lesson_id, watched").single();
 
-  if (error) return { error };
+  if (error || data?.lesson_id !== lessonId || data.watched !== true) {
+    console.error("lesson.progress.write_failed", { lessonId, code: error?.code });
+    return { error: error ?? new Error("De voortgang is niet bevestigd.") };
+  }
   return { error: null };
 }
 

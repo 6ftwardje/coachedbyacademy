@@ -9,7 +9,6 @@ import type {
 import { buildAdminStudentProgressDetail } from "@/lib/admin/progress";
 import type { AdminStudentDetail } from "@/lib/admin/types";
 import { requireAdmin } from "@/lib/admin/access";
-import { getStudentModuleAccessIdsAdmin } from "@/lib/admin/module-access";
 import { timeAsync } from "@/lib/perf";
 
 type ListParams = {
@@ -313,7 +312,8 @@ export async function getStudentByIdAdmin(
     .eq("id", studentId)
     .maybeSingle();
 
-  if (error || !data) return null;
+  if (error) throw new Error(error.message);
+  if (!data) return null;
   return data as Student;
 }
 
@@ -323,20 +323,23 @@ export async function getAdminStudentDetail(studentId: string): Promise<AdminStu
   );
   if (!student) return null;
 
-  const [{ overview, modules }, explicitModuleAccessIds] = await timeAsync(
+  const [{ overview, modules, explicitModuleAccessIds }, lastSignIn] = await timeAsync(
     "[perf] detail.query",
-    () =>
-      Promise.all([
-        buildAdminStudentProgressDetail(studentId),
-        getStudentModuleAccessIdsAdmin(studentId),
-      ])
+    () => Promise.all([
+      buildAdminStudentProgressDetail(studentId, student.access_level),
+      // A similar email can belong to a second, unused invitation.
+      createServiceClient().auth.admin.getUserById(student.auth_user_id)
+        .then(({ data, error }) => error ? undefined : data.user?.last_sign_in_at ?? null)
+        .catch(() => undefined),
+    ])
   );
 
   return {
     student,
+    lastSignIn,
     progressOverview: overview,
     modules,
-    explicitModuleAccessIds: [...explicitModuleAccessIds],
+    explicitModuleAccessIds,
   };
 }
 

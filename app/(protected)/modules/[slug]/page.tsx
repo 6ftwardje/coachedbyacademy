@@ -189,7 +189,7 @@ export default async function ModuleDetailPage({ params }: Props) {
       <ContentSection
         eyebrow="Lessen"
         title="Inhoud van deze module"
-        description="Werk in volgorde. Je voortgang wordt automatisch bijgewerkt."
+        description="Bekijk elke video tot het einde. Zodra je voortgang is opgeslagen, komt de volgende les vrij."
       >
         {lessons.length === 0 ? (
           <div className="rounded-2xl border border-[var(--border)] bg-[var(--card)] p-6">
@@ -197,11 +197,12 @@ export default async function ModuleDetailPage({ params }: Props) {
           </div>
         ) : (
           <ul className="space-y-4">
-            {lessonsWithStatusList.map((lesson) => {
+            {lessonsWithStatusList.map((lesson, index) => {
+              const previous = lessonsWithStatusList[index - 1];
               const isLocked = lesson.status === "locked";
               const lessonDesc = asText(lesson.description);
               return (
-                <li key={lesson.id} className={isLocked ? "opacity-55" : ""}>
+                <li key={lesson.id}>
                   {isLocked ? (
                     <div className="overflow-hidden rounded-2xl border border-[var(--border)] bg-[color-mix(in_oklab,var(--card)_88%,var(--muted)_12%)]">
                       <div className="grid gap-0 sm:grid-cols-[220px_minmax(0,1fr)]">
@@ -219,8 +220,17 @@ export default async function ModuleDetailPage({ params }: Props) {
                             {lessonDesc && (
                               <p className="cb-caption mt-1 line-clamp-2">{lessonDesc}</p>
                             )}
-                            <div className="mt-3">
+                            <div className="mt-3 flex flex-wrap items-center gap-2">
                               <LessonStatusBadge status={lesson.status} />
+                              {previous && (
+                                previous.status === "available" ? (
+                                  <Link href={`/lessons/${previous.slug}`} className="text-sm font-semibold underline underline-offset-2">
+                                    Rond eerst les {previous.order_index} af
+                                  </Link>
+                                ) : (
+                                  <span className="cb-caption">Na les {previous.order_index}</span>
+                                )
+                              )}
                             </div>
                           </div>
                       </div>

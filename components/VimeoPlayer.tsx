@@ -1,6 +1,12 @@
 "use client";
 
 import dynamic from "next/dynamic";
+import { isFinalVideoFrame } from "@/lib/lesson-completion";
+import {
+  loadVimeoPlayerSdk,
+  type VimeoEventHandler,
+  type VimeoPlayerInstance,
+} from "@/lib/vimeo-player-sdk";
 import { extractVimeoId, getVimeoEmbedUrl } from "@/lib/vimeo";
 import { useEffect, useMemo, useRef, useState } from "react";
 
@@ -53,6 +59,7 @@ export function VimeoPlayer({
   deferMuxUntilPlay = false,
 }: Props) {
   const [muxStarted, setMuxStarted] = useState(false);
+  const [trackingFailed, setTrackingFailed] = useState(false);
   const muxId =
     videoProvider === "mux" ? extractMuxPlaybackId(videoUrl, muxPlaybackId) : null;
   const canUseVimeo =
@@ -77,45 +84,29 @@ export function VimeoPlayer({
     const iframeEl = iframeRef.current;
     if (!iframeEl) return;
 
-    let player: any = null;
+    if (!onEnded) return;
+    let player: VimeoPlayerInstance | null = null;
     let cancelled = false;
-
-    async function loadAndBind() {
-      const w = window as any;
-      if (!w.Vimeo?.Player) {
-        const scriptId = "vimeo-player-api";
-        const existing = document.getElementById(scriptId);
-        if (!existing) {
-          const script = document.createElement("script");
-          script.id = scriptId;
-          script.src = "https://player.vimeo.com/api/player.js";
-          script.async = true;
-          document.body.appendChild(script);
-          await new Promise<void>((resolve) => {
-            script.addEventListener("load", () => resolve(), { once: true });
-            script.addEventListener("error", () => resolve(), { once: true });
-          });
-        }
+    const onTimeUpdate: VimeoEventHandler = ({ seconds, duration }) => {
+      if (seconds != null && duration != null && isFinalVideoFrame(seconds, duration)) {
+        onEnded();
       }
+    };
+
+    loadVimeoPlayerSdk().then((Player) => {
       if (cancelled) return;
-      const Player = (window as any).Vimeo?.Player;
-      if (!Player) return;
       player = new Player(iframeEl);
       player.on("ended", onEnded);
-    }
-
-    loadAndBind();
+      player.on("timeupdate", onTimeUpdate);
+      setTrackingFailed(false);
+    }).catch(() => {
+      if (!cancelled) setTrackingFailed(true);
+    });
 
     return () => {
       cancelled = true;
-      if (player) {
-        try {
-          player.off("ended", onEnded);
-          player.destroy();
-        } catch {
-          // ignore teardown errors
-        }
-      }
+      player?.off("ended", onEnded);
+      player?.off("timeupdate", onTimeUpdate);
     };
   }, [onEnded, shouldListen, videoId]);
 
@@ -167,6 +158,17 @@ export function VimeoPlayer({
         <p className="text-stone-500 text-sm px-4 text-center">
           Er is nog geen video beschikbaar voor deze les.
         </p>
+      </div>
+    );
+  }
+
+  if (trackingFailed) {
+    return (
+      <div role="alert" className="space-y-3">
+        <p>De videospeler kan je voortgang niet doorgeven. Laad de les opnieuw.</p>
+        <button type="button" className="cb-btn cb-btn-secondary" onClick={() => window.location.reload()}>
+          Les opnieuw laden
+        </button>
       </div>
     );
   }

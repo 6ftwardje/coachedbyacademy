@@ -332,6 +332,10 @@ export default async function LessonPage({ params }: Props) {
     process.env.PROJECT_SPEED_DEFER_LESSON_MUX === "on";
 
   if (!canAccess) {
+    const requiredLesson = allLessons
+      .slice(0, currentIndex)
+      .reverse()
+      .find((item) => statusMap.get(item.id) === "available");
     return (
       <div>
         <PageHeader
@@ -342,12 +346,19 @@ export default async function LessonPage({ params }: Props) {
           ]}
           eyebrow="Toegang"
           title="Deze les is nog vergrendeld"
-          description="Rond eerst de vorige les in deze module af om verder te gaan."
+          description={requiredLesson
+            ? `Ga verder met les ${requiredLesson.order_index} · ${requiredLesson.title}. Elke afgeronde les opent de volgende.`
+            : "Rond eerst de vorige les in deze module af om verder te gaan."}
         />
-        <div className="rounded-3xl border border-[var(--border)] bg-[var(--card)] p-8 text-center sm:p-10">
+        <div className="flex flex-wrap justify-center gap-3 rounded-3xl border border-[var(--border)] bg-[var(--card)] p-8 sm:p-10">
+          {requiredLesson && (
+            <Link href={`/lessons/${requiredLesson.slug}`} className="cb-btn cb-btn-primary">
+              Naar les {requiredLesson.order_index}
+            </Link>
+          )}
           <Link
             href={`/modules/${moduleData.slug}`}
-            className="cb-btn cb-btn-primary"
+            className="cb-btn cb-btn-secondary"
           >
             Terug naar module
           </Link>
@@ -416,13 +427,14 @@ export default async function LessonPage({ params }: Props) {
             />
           ) : (
             <LessonAutoCompleteVideo
+              key={`${pageData.studentId}:${lesson.id}`}
+              studentId={pageData.studentId}
               lessonId={lesson.id}
               videoUrl={lesson.video_url}
               videoProvider={lesson.video_provider}
               muxPlaybackId={lesson.mux_playback_id}
               muxPlaybackPolicy={lesson.mux_playback_policy}
               title={lesson.title}
-              isCompleted={isCompleted}
               deferMuxUntilPlay={deferMuxUntilPlay}
             />
           )}
@@ -453,22 +465,18 @@ export default async function LessonPage({ params }: Props) {
         />
       )}
 
-      <div className="flex flex-col gap-4 sm:flex-row sm:items-center sm:justify-between">
-        <div className="min-h-[42px]">
-          {isCompleted ? (
-            <span className="cb-badge cb-badge-completed">Afgerond</span>
-          ) : (
-            <span className="cb-caption">Je voortgang wordt automatisch bijgewerkt.</span>
-          )}
+      {isCompleted && (
+        <div role="status">
+          <span className="cb-badge cb-badge-completed">Afgerond</span>
         </div>
-      </div>
+      )}
 
       <nav
         className="flex flex-col gap-4 border-t border-[var(--border)] pt-8 sm:flex-row sm:items-center sm:justify-between"
         aria-label="Navigatie tussen lessen"
       >
         <div>
-          {prevLesson ? (
+          {prevLesson && statusMap.get(prevLesson.id) !== "locked" ? (
             <Link
               href={`/lessons/${prevLesson.slug}`}
               className="inline-flex items-center gap-2 text-sm font-semibold text-[var(--muted)] transition-colors hover:text-[var(--foreground)]"
@@ -480,7 +488,11 @@ export default async function LessonPage({ params }: Props) {
           )}
         </div>
         <div className="text-right">
-          {nextLesson ? (
+          {nextLesson && statusMap.get(nextLesson.id) === "locked" ? (
+            <p className="cb-caption">
+              Les {nextLesson.order_index} komt vrij zodra deze les is afgerond.
+            </p>
+          ) : nextLesson ? (
             <Link
               href={`/lessons/${nextLesson.slug}`}
               className="cb-btn cb-btn-primary inline-flex"

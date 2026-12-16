@@ -16,7 +16,8 @@ export async function getLessonBySlug(slug: string): Promise<Lesson | null> {
     .eq("is_published", true)
     .maybeSingle();
 
-  if (error || !data) return null;
+  if (error) throw new Error("De les kon niet worden opgehaald.");
+  if (!data) return null;
   return data as Lesson;
 }
 
@@ -29,7 +30,8 @@ export async function getLessonById(lessonId: number): Promise<Lesson | null> {
     .eq("is_published", true)
     .maybeSingle();
 
-  if (error || !data) return null;
+  if (error) throw new Error("De les kon niet worden opgehaald.");
+  if (!data) return null;
   return data as Lesson;
 }
 
@@ -44,7 +46,7 @@ export async function getPublishedLessonsByModuleId(
     .eq("is_published", true)
     .order("order_index", { ascending: true });
 
-  if (error) return [];
+  if (error) throw new Error("De lessen konden niet worden opgehaald.");
   return (data ?? []) as Lesson[];
 }
 
@@ -99,6 +101,6 @@ export async function getPublishedLessonsByModuleIds(
     .order("module_id", { ascending: true })
     .order("order_index", { ascending: true });
 
-  if (error) return [];
+  if (error) throw new Error("De lessen konden niet worden opgehaald.");
   return (data ?? []) as Lesson[];
 }

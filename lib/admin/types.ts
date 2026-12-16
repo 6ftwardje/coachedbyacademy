@@ -1,4 +1,4 @@
-import type { Exam, ExamResult, Lesson, Module, Student } from "@/lib/types";
+import type { Exam, ExamResult, Lesson, LessonStatus, Module, Student } from "@/lib/types";
 
 export type AdminSortField = "created_at" | "access_level" | "email";
 
@@ -9,6 +9,7 @@ export type AdminStudentListRow = Pick<
 
 export type AdminLessonProgressRow = {
   lesson: Lesson;
+  status: LessonStatus | "module-locked" | "not-assigned";
   watched: boolean;
   watchedAt: string | null;
 };
@@ -36,6 +37,7 @@ export type AdminStudentProgressOverview = {
 };
 
 export type AdminStudentDetail = {
+  lastSignIn: string | null | undefined;
   student: Student;
   progressOverview: AdminStudentProgressOverview;
   modules: AdminModuleProgressBlock[];

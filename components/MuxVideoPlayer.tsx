@@ -1,6 +1,7 @@
 "use client";
 
 import MuxPlayer from "@mux/mux-player-react";
+import { isFinalVideoFrame } from "@/lib/lesson-completion";
 
 const COACHEDBY_RED = "#f50101";
 
@@ -24,6 +25,12 @@ export function MuxVideoPlayer({
       secondaryColor="#0c0a09"
       accentColor={COACHEDBY_RED}
       onEnded={onEnded ?? undefined}
+      onTimeUpdate={onEnded ? (event) => {
+        const media = event.currentTarget as HTMLMediaElement;
+        if (!media.seeking && isFinalVideoFrame(media.currentTime, media.duration)) {
+          onEnded();
+        }
+      } : undefined}
       autoPlay={autoPlay}
       streamType="on-demand"
     />

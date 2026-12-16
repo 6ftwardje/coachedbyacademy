@@ -21,14 +21,8 @@ export async function getStudentModuleAccessIdsAdmin(
     .select("module_id")
     .eq("student_id", studentId);
 
-  if (error) {
-    if (isMissingSupabaseTableError(error, STUDENT_MODULE_ACCESS_TABLE)) {
-      return new Set();
-    }
-
-    console.error("getStudentModuleAccessIdsAdmin", error.message);
-    return new Set();
-  }
+  // An empty selection means default access. Never infer that from a failed read.
+  if (error) throw new Error(error.message);
 
   return new Set((data ?? []).map((row) => Number(row.module_id)));
 }

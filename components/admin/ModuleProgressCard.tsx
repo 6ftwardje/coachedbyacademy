@@ -58,16 +58,32 @@ export function ModuleProgressCard({
       </div>
 
       <ul className="divide-y divide-[var(--border)] px-5 py-2" role="list">
-        {lessons.map(({ lesson, watched, watchedAt }) => (
+        {lessons.map(({ lesson, status, watched, watchedAt }, index) => (
           <li
             key={lesson.id}
             className="flex flex-col gap-1 py-3 sm:flex-row sm:items-center sm:justify-between"
           >
-            <span className="font-medium text-[var(--foreground)]">{lesson.title}</span>
+            <span className="font-medium text-[var(--foreground)]">
+              {lesson.order_index}. {lesson.title}
+            </span>
             <span className="flex flex-wrap items-center gap-2">
-              {watched ? (
+              {status === "not-assigned" && (
+                <span className="cb-badge cb-badge-locked">Module not assigned</span>
+              )}
+              {status === "module-locked" && (
+                <span className="cb-badge cb-badge-locked">Previous exam required</span>
+              )}
+              {status === "locked" && (
+                <span className="cb-badge cb-badge-locked">
+                  Locked · Complete lesson {lessons[index - 1]?.lesson.order_index} first
+                </span>
+              )}
+              {status === "available" && (
+                <span className="cb-badge cb-badge-available">Available</span>
+              )}
+              {watched && (
                 <>
-                  <span className="cb-badge cb-badge-completed">Watched</span>
+                  <span className="cb-badge cb-badge-completed">Completed</span>
                   {watchedAt && (
                     <span className="text-xs text-[var(--muted)]">
                       {new Intl.DateTimeFormat(undefined, {
@@ -77,8 +93,6 @@ export function ModuleProgressCard({
                     </span>
                   )}
                 </>
-              ) : (
-                <span className="cb-badge cb-badge-locked">Open</span>
               )}
             </span>
           </li>

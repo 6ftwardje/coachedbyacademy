@@ -1,8 +1,17 @@
 import { createServiceClient } from "@/lib/supabase/service";
-import type { Module } from "@/lib/types";
+import type { Lesson, Module } from "@/lib/types";
+import { getLessonStatusesFromProgress } from "@/lib/lesson-gate";
+import {
+  buildCourseModuleAccessMap,
+  getCourseProgressMap,
+  getStudentAccessScope,
+  type StudentCourseData,
+} from "@/lib/student-course-data";
 import { getExamSummariesByModuleForStudent } from "@/lib/admin/exams";
+import { getStudentModuleAccessIdsAdmin } from "@/lib/admin/module-access";
 import { requireAdmin } from "@/lib/admin/access";
 import type {
+  AdminLessonProgressRow,
   AdminModuleProgressBlock,
   AdminStudentProgressOverview,
 } from "@/lib/admin/types";
@@ -17,10 +26,12 @@ const ADMIN_LESSON_SELECT =
  * Load published curriculum + progress for a student (admin).
  */
 export async function buildAdminStudentProgressDetail(
-  studentId: string
+  studentId: string,
+  accessLevel: number
 ): Promise<{
   overview: AdminStudentProgressOverview;
   modules: AdminModuleProgressBlock[];
+  explicitModuleAccessIds: number[];
 }> {
   await requireAdmin();
 
@@ -33,21 +44,26 @@ export async function buildAdminStudentProgressDetail(
         totalModulesWithExam: 0,
       },
       modules: [],
+      explicitModuleAccessIds: [],
     };
   }
 
   const db = createServiceClient();
 
-  const { data: modRows } = await db
-    .from("modules")
-    .select(ADMIN_MODULE_SELECT)
-    .eq("is_published", true)
-    .order("order_index", { ascending: true });
+  const [{ data: modRows, error: modulesError }, explicitAccess] = await Promise.all([
+    db
+      .from("modules")
+      .select(ADMIN_MODULE_SELECT)
+      .eq("is_published", true)
+      .order("order_index", { ascending: true }),
+    getStudentModuleAccessIdsAdmin(studentId),
+  ]);
+  if (modulesError) throw new Error(modulesError.message);
 
   const modules = (modRows ?? []) as Module[];
   const moduleIds = modules.map((m) => m.id);
 
-  const { data: lessonRows } =
+  const { data: lessonRows, error: lessonsError } =
     moduleIds.length > 0
       ? await db
           .from("lessons")
@@ -55,17 +71,18 @@ export async function buildAdminStudentProgressDetail(
           .eq("is_published", true)
           .in("module_id", moduleIds)
           .order("order_index", { ascending: true })
-      : { data: [] as unknown[] };
+      : { data: [], error: null };
+  if (lessonsError) throw new Error(lessonsError.message);
 
-  const lessonsByModule = new Map<number, typeof lessonRows>();
-  for (const l of lessonRows ?? []) {
-    const row = l as { module_id: number };
-    const list = lessonsByModule.get(row.module_id) ?? [];
-    list.push(l);
-    lessonsByModule.set(row.module_id, list);
+  const publishedLessons = (lessonRows ?? []) as Lesson[];
+  const lessonsByModule = new Map<number, Lesson[]>();
+  for (const lesson of publishedLessons) {
+    const list = lessonsByModule.get(lesson.module_id) ?? [];
+    list.push(lesson);
+    lessonsByModule.set(lesson.module_id, list);
   }
 
-  const allLessonIds = (lessonRows ?? []).map((l) => (l as { id: number }).id);
+  const allLessonIds = publishedLessons.map((lesson) => lesson.id);
 
   const [progressResult, examByModule] = await Promise.all([
     allLessonIds.length > 0
@@ -74,27 +91,29 @@ export async function buildAdminStudentProgressDetail(
           .select("lesson_id, watched, watched_at")
           .eq("student_id", studentId)
           .in("lesson_id", allLessonIds)
-      : { data: [] as { lesson_id: number; watched: boolean; watched_at: string | null }[] },
+      : { data: [], error: null },
     getExamSummariesByModuleForStudent(studentId, moduleIds),
   ]);
 
-  const progressRows = progressResult.data;
+  if (progressResult.error) throw new Error(progressResult.error.message);
 
-  const progressByLesson = new Map<
-    number,
-    { watched: boolean; watched_at: string | null }
-  >();
-  for (const p of progressRows ?? []) {
-    const row = p as {
-      lesson_id: number;
-      watched: boolean;
-      watched_at: string | null;
-    };
-    progressByLesson.set(row.lesson_id, {
-      watched: row.watched,
-      watched_at: row.watched_at,
-    });
-  }
+  // The service client also sees hidden modules and unpublished exams.
+  // Keep the full history, but apply the student's rules to current access.
+  const exams = [...examByModule.values()].filter(({ exam }) => exam.is_published);
+  const course: StudentCourseData = {
+    accessLevel,
+    moduleAccessIds: [...explicitAccess],
+    modules,
+    lessons: publishedLessons,
+    exams: exams.map(({ exam }) => exam),
+    passedExamIds: exams.filter((item) => item.hasPassed).map(({ exam }) => exam.id),
+    progress: progressResult.data ?? [],
+  };
+  const scope = getStudentAccessScope(course);
+  const access = buildCourseModuleAccessMap(
+    modules, scope, course.exams, new Set(course.passedExamIds)
+  );
+  const progressByLesson = getCourseProgressMap(course.progress);
 
   let completedLessons = 0;
   let totalLessonsPublished = 0;
@@ -107,13 +126,16 @@ export async function buildAdminStudentProgressDetail(
     const rawLessons = lessonsByModule.get(mod.id) ?? [];
     totalLessonsPublished += rawLessons.length;
 
-    const lessons = rawLessons.map((raw) => {
-      const lesson = raw as import("@/lib/types").Lesson;
+    const statuses = getLessonStatusesFromProgress(rawLessons, progressByLesson);
+    const lessons = rawLessons.map((lesson): AdminLessonProgressRow => {
       const pr = progressByLesson.get(lesson.id);
       const watched = pr?.watched === true;
       if (watched) completedLessons += 1;
       return {
         lesson,
+        status: access.get(mod.id)
+          ? statuses.get(lesson.id) ?? "locked"
+          : scope.hasExplicitAccess ? "not-assigned" : "module-locked",
         watched,
         watchedAt: pr?.watched_at ?? null,
       };
@@ -143,6 +165,7 @@ export async function buildAdminStudentProgressDetail(
       totalModulesWithExam,
     },
     modules: blocks,
+    explicitModuleAccessIds: course.moduleAccessIds,
   };
 }
 
